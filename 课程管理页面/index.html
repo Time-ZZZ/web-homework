@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>课程管理中心</title>
+  
+  <!-- React CDN -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600;700&family=Noto+Serif+SC:wght@400;600;700&display=swap" rel="stylesheet">
+  
+  <!-- CSS -->
+  <link rel="stylesheet" href="src/App.css">
+  <link rel="stylesheet" href="src/components/CourseForm.css">
+  <link rel="stylesheet" href="src/components/CourseList.css">
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useCallback, useMemo, useRef } = React;
+
+    // ===== hooks/useLocalStorage.js =====
+    function useLocalStorage(key, initialValue) {
+      const [storedValue, setStoredValue] = useState(() => {
+        try {
+          const item = window.localStorage.getItem(key);
+          return item ? JSON.parse(item) : initialValue;
+        } catch (error) {
+          console.error('Error reading localStorage:', error);
+          return initialValue;
+        }
+      });
+
+      const setValue = useCallback((value) => {
+        try {
+          const valueToStore = value instanceof Function ? value(storedValue) : value;
+          setStoredValue(valueToStore);
+          window.localStorage.setItem(key, JSON.stringify(valueToStore));
+        } catch (error) {
+          console.error('Error setting localStorage:', error);
+        }
+      }, [key, storedValue]);
+
+      return [storedValue, setValue];
+    }
+
+    // ===== hooks/useDebounce.js =====
+    function useDebounce(value, delay) {
+      const [debouncedValue, setDebouncedValue] = useState(value);
+
+      useEffect(() => {
+        const handler = setTimeout(() => {
+          setDebouncedValue(value);
+        }, delay);
+
+        return () => {
+          clearTimeout(handler);
+        };
+      }, [value, delay]);
+
+      return debouncedValue;
+    }
+
+    // ===== components/CourseForm.jsx =====
+    function CourseForm({ onAddCourse }) {
+      const [courseName, setCourseName] = useState('');
+      const [courseDescription, setCourseDescription] = useState('');
+      const [error, setError] = useState('');
+      const [justAdded, setJustAdded] = useState(false);
+      
+      const nameInputRef = useRef(null);
+
+      useEffect(() => {
+        if (justAdded) {
+          nameInputRef.current?.focus();
+          setJustAdded(false);
+        }
+      }, [justAdded]);
+
+      const handleSubmit = (e) => {
+        e.preventDefault();
+        
+        if (!courseName.trim()) {
+          setError('课程名称不能为空');
+          nameInputRef.current?.focus();
+          return;
+        }
+        
+        if (!courseDescription.trim()) {
+          setError('课程简介不能为空');
+          return;
+        }
+
+        onAddCourse({
+          id: Date.now(),
+          name: courseName.trim(),
+          description: courseDescription.trim()
+        });
+
+        setCourseName('');
+        setCourseDescription('');
+        setError('');
+        setJustAdded(true);
+      };
+
+      return (
+        <div className="course-form-container">
+          <h2 className="form-title">添加新课程</h2>
+          <form onSubmit={handleSubmit} className="course-form">
+            <div className="form-group">
+              <label htmlFor="courseName" className="form-label">
+                课程名称
+              </label>
+              <input
+                ref={nameInputRef}
+                type="text"
+                id="courseName"
+                value={courseName}
+                onChange={(e) => {
+                  setCourseName(e.target.value);
+                  setError('');
+                }}
+                className="form-input"
+                placeholder="请输入课程名称"
+              />
+            </div>
+            
+            <div className="form-group">
+              <label htmlFor="courseDescription" className="form-label">
+                课程简介
+              </label>
+              <textarea
+                id="courseDescription"
+                value={courseDescription}
+                onChange={(e) => {
+                  setCourseDescription(e.target.value);
+                  setError('');
+                }}
+                className="form-textarea"
+                placeholder="请输入课程简介"
+                rows={4}
+              />
+            </div>
+
+            {error && <div className="form-error">{error}</div>}
+
+            <button type="submit" className="submit-button">
+              添加课程
+            </button>
+          </form>
+        </div>
+      );
+    }
+
+    // ===== components/CourseList.jsx =====
+    function CourseList({ courses, onDeleteCourse, onUpdateCourse }) {
+      const [studyingId, setStudyingId] = useState(null);
+      const [editingId, setEditingId] = useState(null);
+      const [editForm, setEditForm] = useState({ name: '', description: '' });
+
+      const handleStudy = useCallback((courseId, courseName) => {
+        alert(`正在学习 ${courseName}`);
+        setStudyingId(courseId);
+        setTimeout(() => setStudyingId(null), 2000);
+      }, []);
+
+      const handleDelete = useCallback((courseId) => {
+        onDeleteCourse(courseId);
+      }, [onDeleteCourse]);
+
+      const handleEditStart = useCallback((course) => {
+        setEditingId(course.id);
+        setEditForm({ name: course.name, description: course.description });
+      }, []);
+
+      const handleEditCancel = useCallback(() => {
+        setEditingId(null);
+        setEditForm({ name: '', description: '' });
+      }, []);
+
+      const handleEditSave = useCallback((courseId) => {
+        if (!editForm.name.trim() || !editForm.description.trim()) {
+          return;
+        }
+        onUpdateCourse({
+          id: courseId,
+          name: editForm.name.trim(),
+          description: editForm.description.trim()
+        });
+        setEditingId(null);
+        setEditForm({ name: '', description: '' });
+      }, [editForm, onUpdateCourse]);
+
+      if (courses.length === 0) {
+        return (
+          <div className="course-list-empty">
+            <div className="empty-icon">📚</div>
+            <p className="empty-text">暂无课程，请添加课程</p>
+          </div>
+        );
+      }
+
+      return (
+        <div className="course-list-container">
+          <h2 className="list-title">课程列表</h2>
+          <div className="course-grid">
+            {courses.map((course, index) => (
+              <div 
+                key={course.id} 
+                className="course-card"
+                style={{ animationDelay: `${index * 0.1}s` }}
+              >
+                {editingId === course.id ? (
+                  <div className="edit-form">
+                    <input
+                      type="text"
+                      className="edit-input"
+                      value={editForm.name}
+                      onChange={(e) => setEditForm(prev => ({ ...prev, name: e.target.value }))}
+                      placeholder="课程名称"
+                    />
+                    <textarea
+                      className="edit-textarea"
+                      value={editForm.description}
+                      onChange={(e) => setEditForm(prev => ({ ...prev, description: e.target.value }))}
+                      placeholder="课程简介"
+                      rows={3}
+                    />
+                    <div className="edit-actions">
+                      <button 
+                        className="save-button"
+                        onClick={() => handleEditSave(course.id)}
+                      >
+                        保存
+                      </button>
+                      <button 
+                        className="cancel-button"
+                        onClick={handleEditCancel}
+                      >
+                        取消
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <div className="course-header">
+                      <h3 className="course-name">{course.name}</h3>
+                      <div className="course-actions-header">
+                        <button 
+                          className="edit-button"
+                          onClick={() => handleEditStart(course)}
+                          title="编辑课程"
+                        >
+                          ✏️
+                        </button>
+                        <button 
+                          className="delete-button"
+                          onClick={() => handleDelete(course.id)}
+                          title="删除课程"
+                        >
+                          ×
+                        </button>
+                      </div>
+                    </div>
+                    <p className="course-description">{course.description}</p>
+                    <div className="course-actions">
+                      <button 
+                        className={`study-button ${studyingId === course.id ? 'studying' : ''}`}
+                        onClick={() => handleStudy(course.id, course.name)}
+                      >
+                        {studyingId === course.id ? '学习中...' : '开始学习'}
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      );
+    }
+
+    // ===== App.jsx =====
+    function App() {
+      const [courses, setCourses] = useLocalStorage('courses', [
+        {
+          id: 1,
+          name: 'React 入门教程',
+          description: '从零开始学习 React 框架，掌握组件化开发思想，构建现代 Web 应用。'
+        },
+        {
+          id: 2,
+          name: 'JavaScript 高级编程',
+          description: '深入理解 JavaScript 核心概念，包括闭包、原型链、异步编程等高级主题。'
+        },
+        {
+          id: 3,
+          name: 'CSS 动画艺术',
+          description: '学习 CSS 动画技术，创造流畅、优雅的网页动画效果，提升用户体验。'
+        }
+      ]);
+
+      const [searchKeyword, setSearchKeyword] = useState('');
+      const debouncedKeyword = useDebounce(searchKeyword, 300);
+
+      useEffect(() => {
+        console.log('课程数据已从 localStorage 加载');
+      }, [courses]);
+
+      const handleAddCourse = useCallback((newCourse) => {
+        setCourses(prevCourses => [...prevCourses, newCourse]);
+      }, [setCourses]);
+
+      const handleDeleteCourse = useCallback((courseId) => {
+        setCourses(prevCourses => prevCourses.filter(course => course.id !== courseId));
+      }, [setCourses]);
+
+      const handleUpdateCourse = useCallback((updatedCourse) => {
+        setCourses(prevCourses => 
+          prevCourses.map(course => 
+            course.id === updatedCourse.id ? updatedCourse : course
+          )
+        );
+      }, [setCourses]);
+
+      const filteredCourses = useMemo(() => {
+        if (!debouncedKeyword.trim()) {
+          return courses;
+        }
+        const keyword = debouncedKeyword.toLowerCase();
+        return courses.filter(course => 
+          course.name.toLowerCase().includes(keyword) || 
+          course.description.toLowerCase().includes(keyword)
+        );
+      }, [courses, debouncedKeyword]);
+
+      const courseCount = courses.length;
+      const filteredCount = filteredCourses.length;
+
+      return (
+        <div className="app">
+          <div className="background-effects">
+            <div className="gradient-orb orb-1"></div>
+            <div className="gradient-orb orb-2"></div>
+            <div className="gradient-orb orb-3"></div>
+          </div>
+          
+          <header className="app-header">
+            <h1 className="app-title">课程管理中心</h1>
+            <p className="app-subtitle">管理你的学习旅程</p>
+          </header>
+
+          <main className="app-main">
+            <section className="form-section">
+              <CourseForm onAddCourse={handleAddCourse} />
+            </section>
+
+            <section className="list-section">
+              <div className="search-container">
+                <input
+                  type="text"
+                  className="search-input"
+                  placeholder="搜索课程名称或简介..."
+                  value={searchKeyword}
+                  onChange={(e) => setSearchKeyword(e.target.value)}
+                />
+                {searchKeyword && (
+                  <button 
+                    className="search-clear"
+                    onClick={() => setSearchKeyword('')}
+                  >
+                    ×
+                  </button>
+                )}
+              </div>
+
+              <div className="course-stats">
+                {searchKeyword ? (
+                  <span>找到 {filteredCount} / {courseCount} 门课程</span>
+                ) : (
+                  <span>共 {courseCount} 门课程</span>
+                )}
+              </div>
+
+              <CourseList 
+                courses={filteredCourses} 
+                onDeleteCourse={handleDeleteCourse}
+                onUpdateCourse={handleUpdateCourse}
+              />
+            </section>
+          </main>
+
+          <footer className="app-footer">
+            <p>数据已自动保存到本地存储</p>
+          </footer>
+        </div>
+      );
+    }
+
+    // 渲染应用
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
